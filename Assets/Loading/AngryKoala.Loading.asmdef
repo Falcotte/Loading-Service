@@ -1,0 +1,8 @@
+{
+    "name": "AngryKoala.Loading",
+    "rootNamespace": "AngryKoala.Loading",
+    "references": [
+        "AngryKoala.Services",
+        "AngryKoala.Signals"
+    ]
+}
