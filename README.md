@@ -1,0 +1,29 @@
+# Loading Service
+
+Unity 6000.3 or later. Install the package at `Assets/Loading` with `com.angrykoala.services` and `com.angrykoala.signals` 2.0.0. Reference the `AngryKoala.Loading` assembly.
+
+## Startup
+
+Place one LoadingService on a GameObject in the persistent MainScene. Include InitialScene, MainScene, UIScene and GameScene in the build. Use unique scene names without paths or extensions. The game Bootstrap loads MainScene additively. By default LoadingService loads UIScene and GameScene in order, activates GameScene, waits a frame, then awaits any registered initialization steps.
+
+Configure the scene list, active scene and automatic start in the Inspector. To control startup from code, disable automatic start, call Configure on the component if needed, register prewarm steps with AddStep and await InitializeAsync on the Unity main thread. Each step receives the service lifetime cancellation token. Steps should support retries, honor cancellation and avoid calling back into the service while it is busy.
+
+Bootstrap can read Progress and LastError through ServiceLocator.Get<ILoadingService>(). Progress counts equally weighted scenes and steps. On successful startup IsReady becomes true, the service publishes a retained LoadingSignals.ScenesLoadedSignal, then Progress reaches one. Bootstrap owns splash timing, publishes LoadingSignals.SplashFadeStartedSignal as the fade begins and unloads InitialScene when the fade ends. IsReady describes successful initialization. Observe IsBusy and the returned task for subsequent transitions.
+
+## Scene operations
+
+```csharp
+var loading = ServiceLocator.Get<ILoadingService>();
+await loading.LoadAsync("LevelA");
+await loading.ReplaceAsync("LevelA", "LevelB");
+await loading.ReloadAsync("LevelB");
+await loading.UnloadAsync("LevelB");
+```
+
+LoadAsync adds a scene without changing the active scene. ReplaceAsync loads and activates the destination before removing the source. ReloadAsync checks build availability before unloading, then restores active status. A loaded scene is reused and unloading an absent scene succeeds. The service refuses to unload its host or the final loaded scene.
+
+Identical in-flight requests share one task. A competing operation fails immediately. Observe exceptions on the returned task. LastDurationMs and LastError refer to the most recent accepted operation. A failed operation may leave some requested scenes loaded. Review the error and retry initialization once the cause is resolved. Destroying the service cancels its pending task. Native Unity scene operations already in flight can still complete.
+
+## Tests
+
+Include `com.angrykoala.loading` in the project manifest's testables list. Run the Play Mode fixture `AngryKoala.Loading.Tests.LoadingServiceTests` in a clean test project without another registered loading service.
