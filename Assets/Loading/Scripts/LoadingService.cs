@@ -95,6 +95,12 @@ namespace AngryKoala.Loading
         public Task UnloadAsync(string sceneName) =>
             Begin((nameof(UnloadAsync), sceneName, null), 1, () => UnloadInternal(sceneName));
 
+        public Task ReplaceAsync(string previous, string next) =>
+            Begin((nameof(ReplaceAsync), previous, next), 2, () => ReplaceInternal(previous, next));
+
+        public Task ReloadAsync(string sceneName) =>
+            Begin((nameof(ReloadAsync), sceneName, null), 2, () => ReloadInternal(sceneName));
+
         private void EnsureConfigurable()
         {
             if (IsBusy || IsReady)
@@ -202,6 +208,43 @@ namespace AngryKoala.Loading
                 await TrackAsync(SceneManager.UnloadSceneAsync(scene), sceneName);
             }
             CompleteStep();
+        }
+
+        private async Task ReplaceInternal(string previous, string next)
+        {
+            ValidateSceneName(previous);
+            ValidateSceneName(next);
+            Scene source = FindScene(previous);
+            if (string.Equals(previous, next, StringComparison.OrdinalIgnoreCase) ||
+                source == gameObject.scene || (source.IsValid() && source == FindScene(next)))
+            {
+                throw new InvalidOperationException($"Cannot replace '{previous}' with '{next}'.");
+            }
+            await LoadInternal(next);
+            if (source.IsValid() && source == FindScene(next))
+            {
+                throw new InvalidOperationException($"Cannot replace '{previous}' with itself.");
+            }
+            Activate(next);
+            await UnloadInternal(previous);
+        }
+
+        private async Task ReloadInternal(string sceneName)
+        {
+            ValidateSceneName(sceneName);
+            if (!Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                throw new InvalidOperationException($"Cannot reload '{sceneName}' from the build list.");
+            }
+            Scene activeScene = SceneManager.GetActiveScene();
+            bool active = activeScene == FindScene(sceneName) ||
+                string.Equals(activeScene.name, sceneName, StringComparison.OrdinalIgnoreCase);
+            await UnloadInternal(sceneName);
+            await LoadInternal(sceneName);
+            if (active)
+            {
+                Activate(sceneName);
+            }
         }
 
         private async Task TrackAsync(AsyncOperation operation, string sceneName)

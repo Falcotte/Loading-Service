@@ -17,5 +17,7 @@ namespace AngryKoala.Loading
         Task InitializeAsync();
         Task LoadAsync(string sceneName);
         Task UnloadAsync(string sceneName);
+        Task ReplaceAsync(string previous, string next);
+        Task ReloadAsync(string sceneName);
     }
 }
