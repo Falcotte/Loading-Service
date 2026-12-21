@@ -1,0 +1,14 @@
+{
+    "name": "com.angrykoala.loading",
+    "version": "1.0.0",
+    "displayName": "Angry Koala Loading",
+    "description": "Additive scene loading, startup progress and scene transitions.",
+    "unity": "6000.3",
+    "author": {
+        "name": "Angry Koala"
+    },
+    "dependencies": {
+        "com.angrykoala.services": "2.0.0",
+        "com.angrykoala.signals": "2.0.0"
+    }
+}
