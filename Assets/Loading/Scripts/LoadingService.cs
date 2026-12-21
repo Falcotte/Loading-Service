@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AngryKoala.Services;
+using AngryKoala.Signals;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -9,13 +11,24 @@ namespace AngryKoala.Loading
 {
     public sealed class LoadingService : BaseService<ILoadingService>, ILoadingService
     {
+        [SerializeField] private bool _initializeOnStart = true;
+        [SerializeField] private List<string> _sceneNames = new() { "UIScene", "GameScene" };
+        [SerializeField] private string _activeSceneName = "GameScene";
+
+        public bool IsReady { get; private set; }
         public bool IsBusy => _pending != null;
+        public float Progress { get; private set; }
         public string LastError { get; private set; }
         public double LastDurationMs { get; private set; }
 
+        private readonly List<Func<CancellationToken, Task>> _steps = new();
         private TaskCompletionSource<bool> _pending;
-        private (string operation, string source) _request;
+        private (string operation, string source, string destination) _request;
         private CancellationToken _lifetime;
+        private int _total;
+        private int _completed;
+
+        private const float _beforeReady = 0.99f;
 
         protected override void Awake()
         {
@@ -23,13 +36,74 @@ namespace AngryKoala.Loading
             base.Awake();
         }
 
+        private async void Start()
+        {
+            if (!_initializeOnStart)
+            {
+                return;
+            }
+
+            try
+            {
+                await InitializeAsync();
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+            }
+        }
+
+        public void Configure(IReadOnlyList<string> scenes, string activeSceneName, bool initializeOnStart)
+        {
+            if (scenes == null)
+            {
+                throw new ArgumentNullException(nameof(scenes));
+            }
+            EnsureConfigurable();
+            ValidateSceneName(activeSceneName);
+            _sceneNames = new List<string>(scenes);
+            _activeSceneName = activeSceneName;
+            _initializeOnStart = initializeOnStart;
+        }
+
+        public void AddStep(Func<CancellationToken, Task> step)
+        {
+            if (step == null)
+            {
+                throw new ArgumentNullException(nameof(step));
+            }
+            EnsureConfigurable();
+            _steps.Add(step);
+        }
+
+        public Task InitializeAsync()
+        {
+            if (IsReady)
+            {
+                return Task.CompletedTask;
+            }
+            return Begin((nameof(InitializeAsync), null, null), _sceneNames.Count + _steps.Count, InitializeInternal);
+        }
+
         public Task LoadAsync(string sceneName) =>
-            Begin((nameof(LoadAsync), sceneName), () => LoadInternal(sceneName));
+            Begin((nameof(LoadAsync), sceneName, null), 1, () => LoadInternal(sceneName));
 
         public Task UnloadAsync(string sceneName) =>
-            Begin((nameof(UnloadAsync), sceneName), () => UnloadInternal(sceneName));
+            Begin((nameof(UnloadAsync), sceneName, null), 1, () => UnloadInternal(sceneName));
 
-        private Task Begin((string, string) request, Func<Task> operation)
+        private void EnsureConfigurable()
+        {
+            if (IsBusy || IsReady)
+            {
+                throw new InvalidOperationException("Configure startup before initialization.");
+            }
+        }
+
+        private Task Begin((string, string, string) request, int total, Func<Task> operation)
         {
             _lifetime.ThrowIfCancellationRequested();
             if (IsBusy)
@@ -39,6 +113,9 @@ namespace AngryKoala.Loading
             }
 
             _request = request;
+            _total = total;
+            _completed = 0;
+            Progress = 0f;
             LastError = null;
             var completion = new TaskCompletionSource<bool>();
             _pending = completion;
@@ -54,6 +131,7 @@ namespace AngryKoala.Loading
             {
                 await operation.Invoke();
                 _lifetime.ThrowIfCancellationRequested();
+                Progress = 1f;
             }
             catch (Exception exception)
             {
@@ -77,6 +155,30 @@ namespace AngryKoala.Loading
             }
         }
 
+        private async Task InitializeInternal()
+        {
+            ValidateSceneName(_activeSceneName);
+            foreach (string sceneName in _sceneNames)
+            {
+                CheckLoadable(sceneName);
+            }
+            foreach (string sceneName in _sceneNames)
+            {
+                await LoadInternal(sceneName);
+            }
+            Activate(_activeSceneName);
+            await Awaitable.NextFrameAsync(_lifetime);
+            foreach (var step in _steps)
+            {
+                await step.Invoke(_lifetime);
+                _lifetime.ThrowIfCancellationRequested();
+                CompleteStep();
+            }
+
+            IsReady = true;
+            SignalBus.PublishRetained(new LoadingSignals.ScenesLoadedSignal());
+        }
+
         private async Task LoadInternal(string sceneName)
         {
             CheckLoadable(sceneName);
@@ -84,6 +186,7 @@ namespace AngryKoala.Loading
             {
                 await TrackAsync(SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Additive), sceneName);
             }
+            CompleteStep();
         }
 
         private async Task UnloadInternal(string sceneName)
@@ -98,6 +201,7 @@ namespace AngryKoala.Loading
                 }
                 await TrackAsync(SceneManager.UnloadSceneAsync(scene), sceneName);
             }
+            CompleteStep();
         }
 
         private async Task TrackAsync(AsyncOperation operation, string sceneName)
@@ -108,9 +212,16 @@ namespace AngryKoala.Loading
             }
             while (!operation.isDone)
             {
+                Progress = Mathf.Min(_beforeReady, (_completed + operation.progress) / _total);
                 await Awaitable.NextFrameAsync(_lifetime);
             }
             _lifetime.ThrowIfCancellationRequested();
+        }
+
+        private void CompleteStep()
+        {
+            _completed++;
+            Progress = Mathf.Min(_beforeReady, (float)_completed / _total);
         }
 
         private static Scene FindScene(string sceneName)
@@ -129,6 +240,15 @@ namespace AngryKoala.Loading
                 }
             }
             return default;
+        }
+
+        private static void Activate(string sceneName)
+        {
+            Scene scene = FindScene(sceneName);
+            if (!scene.isLoaded || !SceneManager.SetActiveScene(scene))
+            {
+                throw new InvalidOperationException($"Cannot activate '{sceneName}'.");
+            }
         }
 
         private static void CheckLoadable(string sceneName)
@@ -154,6 +274,10 @@ namespace AngryKoala.Loading
 
         protected override void OnDestroy()
         {
+            if (IsReady)
+            {
+                SignalBus.ClearRetained<LoadingSignals.ScenesLoadedSignal>();
+            }
             _pending?.TrySetCanceled();
             base.OnDestroy();
         }
