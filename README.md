@@ -72,4 +72,4 @@ On `development`, also run the Edit Mode tests for automatic startup validation.
 
 ## Verified platforms
 
-The Game Development Template uses this package in the Unity 6000.6.4f1 Editor. Device behavior is unverified.
+The ten Edit Mode setup tests on `development` passed in Unity 6000.3.28f1 and 6000.6.4f1. The Game Development Template was tested in Unity 6000.6.4f1. Device behavior is unverified.
