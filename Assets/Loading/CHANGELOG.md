@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- The Loading Inspector shows the registered service, progress, activity, last failure and automatic startup issues. Editor tools can run the same checks with `LoadingSetupValidator.Validate(component)`.
+
 ## [2.0.0] - 2026-12-28
 
 ### Added
