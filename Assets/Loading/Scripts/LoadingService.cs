@@ -22,6 +22,8 @@ namespace AngryKoala.Loading
         public double LastDurationMs { get; private set; }
 
         private readonly List<Func<CancellationToken, Task>> _steps = new();
+        private readonly object _readinessOwner = new();
+        private bool _registrationRejected;
         private TaskCompletionSource<bool> _pending;
         private (string operation, string source, string destination) _request;
         private CancellationToken _lifetime;
@@ -34,11 +36,17 @@ namespace AngryKoala.Loading
         {
             _lifetime = destroyCancellationToken;
             base.Awake();
+            if (_autoRegister && ServiceLocator.TryGet<ILoadingService>(out var registered) &&
+                !ReferenceEquals(registered, this))
+            {
+                _registrationRejected = true;
+                enabled = false;
+            }
         }
 
         private async void Start()
         {
-            if (!_initializeOnStart)
+            if (!_initializeOnStart || _registrationRejected)
             {
                 return;
             }
@@ -112,6 +120,10 @@ namespace AngryKoala.Loading
         private Task Begin((string, string, string) request, int total, Func<Task> operation)
         {
             _lifetime.ThrowIfCancellationRequested();
+            if (_registrationRejected)
+            {
+                return Task.FromException(new InvalidOperationException("This duplicate LoadingService was rejected."));
+            }
             if (IsBusy)
             {
                 return _request == request ? _pending.Task :
@@ -182,7 +194,7 @@ namespace AngryKoala.Loading
             }
 
             IsReady = true;
-            SignalBus.PublishRetained(new LoadingSignals.ScenesLoadedSignal());
+            SignalBus.PublishRetained(new LoadingSignals.ScenesLoadedSignal(_readinessOwner));
         }
 
         private async Task LoadInternal(string sceneName)
@@ -288,7 +300,7 @@ namespace AngryKoala.Loading
         private static void Activate(string sceneName)
         {
             Scene scene = FindScene(sceneName);
-            if (!scene.isLoaded || !SceneManager.SetActiveScene(scene))
+            if (!scene.isLoaded || (scene != SceneManager.GetActiveScene() && !SceneManager.SetActiveScene(scene)))
             {
                 throw new InvalidOperationException($"Cannot activate '{sceneName}'.");
             }
@@ -317,7 +329,8 @@ namespace AngryKoala.Loading
 
         protected override void OnDestroy()
         {
-            if (IsReady)
+            if (IsReady && SignalBus.TryGetRetained<LoadingSignals.ScenesLoadedSignal>(out var signal) &&
+                ReferenceEquals(signal.Owner, _readinessOwner))
             {
                 SignalBus.ClearRetained<LoadingSignals.ScenesLoadedSignal>();
             }
