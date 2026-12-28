@@ -1,6 +1,14 @@
 # Loading Service
 
-Unity 6000.3 or later. Install the package at `Assets/Loading` with `com.angrykoala.services` and `com.angrykoala.signals` 2.0.0. Reference the `AngryKoala.Loading` assembly.
+Unity 6000.3 or later. Install the package at `Assets/Loading` with `com.angrykoala.services` and `com.angrykoala.signals` 2.0.0 or later. Reference the `AngryKoala.Loading` assembly.
+
+Add these entries to the dependencies in the project's package manifest.
+
+```json
+"com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.1",
+"com.angrykoala.signals": "https://github.com/Falcotte/Signal-Bus.git?path=/Assets/Signals#v2.0.1",
+"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v1.0.1"
+```
 
 ## Startup
 
