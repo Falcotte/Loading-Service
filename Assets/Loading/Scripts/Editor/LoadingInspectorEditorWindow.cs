@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using AngryKoala.Services;
 using UnityEditor;
 using UnityEngine;
@@ -6,7 +8,13 @@ namespace AngryKoala.Loading
 {
     public sealed class LoadingInspectorEditorWindow : EditorWindow
     {
+        private readonly List<(LoadingService service, bool automatic, IReadOnlyList<LoadingSetupIssue> issues)> _checks = new();
         private Vector2 _scroll;
+        private double _nextCheck;
+
+        private const double _checkInterval = 0.5;
+
+        private void OnEnable() => Refresh();
 
         [MenuItem("Angry Koala/Loading/Loading Inspector")]
         private static void OpenWindow()
@@ -14,7 +22,32 @@ namespace AngryKoala.Loading
             GetWindow<LoadingInspectorEditorWindow>("Loading Inspector").Show();
         }
 
-        private void OnInspectorUpdate() => Repaint();
+        private void OnInspectorUpdate()
+        {
+            if (EditorApplication.timeSinceStartup >= _nextCheck)
+            {
+                Refresh();
+            }
+            Repaint();
+        }
+
+        private void Refresh()
+        {
+            _nextCheck = EditorApplication.timeSinceStartup + _checkInterval;
+            _checks.Clear();
+#if UNITY_6000_6_OR_NEWER
+            var services = FindObjectsByType<LoadingService>(FindObjectsInactive.Include);
+#else
+            var services = FindObjectsByType<LoadingService>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+#endif
+            foreach (var service in services)
+            {
+                using var serialized = new SerializedObject(service);
+                bool automatic = serialized.FindProperty("_initializeOnStart").boolValue;
+                var issues = automatic ? LoadingSetupValidator.Validate(service) : Array.Empty<LoadingSetupIssue>();
+                _checks.Add((service, automatic, issues));
+            }
+        }
 
         private void OnGUI()
         {
@@ -71,31 +104,28 @@ namespace AngryKoala.Loading
             }
         }
 
-        private static void DrawSetup()
+        private void DrawSetup()
         {
             EditorGUILayout.LabelField("Automatic startup", EditorStyles.boldLabel);
-#if UNITY_6000_6_OR_NEWER
-            var services = FindObjectsByType<LoadingService>(FindObjectsInactive.Include);
-#else
-            var services = FindObjectsByType<LoadingService>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-#endif
-            if (services.Length == 0)
+            if (_checks.Count == 0)
             {
                 EditorGUILayout.HelpBox("No LoadingService in the open scenes.", MessageType.Info);
             }
-            foreach (var service in services)
+            foreach (var (service, automatic, issues) in _checks)
             {
+                if (!service)
+                {
+                    continue;
+                }
                 using (new EditorGUI.DisabledScope(true))
                 {
                     EditorGUILayout.ObjectField(service.gameObject.scene.name, service, typeof(LoadingService), true);
                 }
-                using var serialized = new SerializedObject(service);
-                if (!serialized.FindProperty("_initializeOnStart").boolValue)
+                if (!automatic)
                 {
                     EditorGUILayout.LabelField("Manual startup. Check the configuration supplied by game code.");
                     continue;
                 }
-                var issues = LoadingSetupValidator.Validate(service);
                 if (issues.Count == 0)
                 {
                     EditorGUILayout.LabelField("No startup issues found.");
