@@ -1,0 +1,11 @@
+{
+    "name": "AngryKoala.Loading.Editor",
+    "rootNamespace": "AngryKoala.Loading",
+    "references": [
+        "AngryKoala.Loading",
+        "AngryKoala.Services"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}
