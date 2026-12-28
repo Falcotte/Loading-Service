@@ -17,7 +17,7 @@ Add these entries to the dependencies in the project's package manifest.
 ```json
 "com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.1",
 "com.angrykoala.signals": "https://github.com/Falcotte/Signal-Bus.git?path=/Assets/Signals#v2.0.1",
-"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v2.0.0"
+"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v2.1.0"
 ```
 
 <a id="startup"></a>
@@ -62,14 +62,14 @@ Use ReplaceAsync for content-only levels. Keep shared services on persistent hos
 
 Identical in-flight requests share one task. A competing operation fails immediately. Observe exceptions on the returned task. LastDurationMs and LastError refer to the most recent accepted operation. A failed operation may leave some requested scenes loaded. Review the error and retry initialization once the cause is resolved. Destroying the service cancels its pending task. Native Unity scene operations already in flight can still complete.
 
-**Development branch only.** Open **Angry Koala > Loading > Loading Inspector** to check automatic startup in open scenes. During play it also shows progress, duration, current work and the last failure. Editor tools can call `AngryKoala.Loading.LoadingSetupValidator.Validate(component)` from `AngryKoala.Loading.Editor`. These tools are absent from `v2.0.0`.
+Open **Angry Koala > Loading > Loading Inspector** to check automatic startup in open scenes. During play it also shows progress, duration, current work and the last failure. Editor tools can call `AngryKoala.Loading.LoadingSetupValidator.Validate(component)` from `AngryKoala.Loading.Editor`.
 
 ## Tests
 
 Include `com.angrykoala.loading` in the project manifest's testables list. Run the Play Mode fixture `AngryKoala.Loading.Tests.LoadingServiceTests` in a clean test project without another registered loading service.
 
-On `development`, also run the Edit Mode tests for automatic startup validation.
+Also run the Edit Mode tests for automatic startup validation.
 
 ## Verified platforms
 
-The ten Edit Mode setup tests on `development` passed in Unity 6000.3.28f1 and 6000.6.4f1. The Game Development Template was tested in Unity 6000.6.4f1. Device behavior is unverified.
+The ten Edit Mode setup tests passed in Unity 6000.3.28f1 and 6000.6.4f1. The Game Development Template was tested in Unity 6000.6.4f1. Device behavior is unverified.

@@ -4,6 +4,8 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-28
+
 ### Added
 
 - The Loading Inspector shows the registered service, progress, activity, last failure and automatic startup issues. Editor tools can run the same checks with `LoadingSetupValidator.Validate(component)`.

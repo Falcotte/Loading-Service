@@ -1,6 +1,6 @@
 {
     "name": "com.angrykoala.loading",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "displayName": "Angry Koala Loading",
     "description": "Additive scene loading, startup progress and scene transitions.",
     "unity": "6000.3",
