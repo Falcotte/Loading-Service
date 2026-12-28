@@ -254,6 +254,10 @@ namespace AngryKoala.Loading.Tests
             Task task = _service.UnloadAsync(host);
             Assert.IsTrue(task.IsFaulted);
             StringAssert.Contains("host", task.Exception.InnerException.Message);
+            Task replace = _service.ReplaceAsync(host, "Destination");
+            Assert.IsTrue(replace.IsFaulted);
+            StringAssert.Contains("host", replace.Exception.InnerException.Message);
+            Assert.AreEqual(host, _service.LastFailedActivity?.SceneName);
             Assert.IsTrue(_service.gameObject.scene.isLoaded);
         }
 

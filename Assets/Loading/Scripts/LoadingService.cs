@@ -253,11 +253,15 @@ namespace AngryKoala.Loading
         private async Task ReplaceInternal(string previous, string next)
         {
             ValidateSceneName(previous);
+            Scene source = FindScene(previous);
+            if (source == gameObject.scene)
+            {
+                throw new InvalidOperationException($"Cannot replace the service host '{previous}'.");
+            }
             CurrentActivity = new LoadingActivity(_request.operation, next);
             ValidateSceneName(next);
-            Scene source = FindScene(previous);
             if (string.Equals(previous, next, StringComparison.OrdinalIgnoreCase) ||
-                source == gameObject.scene || (source.IsValid() && source == FindScene(next)))
+                (source.IsValid() && source == FindScene(next)))
             {
                 throw new InvalidOperationException($"Cannot replace '{previous}' with '{next}'.");
             }
