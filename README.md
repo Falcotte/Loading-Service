@@ -20,6 +20,16 @@ Bootstrap can read Progress and LastError through ServiceLocator.Get<ILoadingSer
 
 A second automatically registering LoadingService disables itself and rejects scene operations. With Auto Register off, call Register yourself when the previous host deregisters. Destroying a host only clears the readiness signal it published.
 
+## Progress and retry
+
+The active scene must be loaded already or included in the startup list. The service checks this before loading any scenes. Give a step a stable name with `loading.AddStep("Warm voices", WarmVoicesAsync)`. Unnamed steps use their position, such as `Step 1`.
+
+Read `CurrentActivity` during work. Its `Operation` is the requested method name, and `SceneName` or `StepName` identifies the part in progress. After a failure, read `LastFailedActivity` with `LastError`. A competing request leaves those details alone. The next accepted request clears them. Both activity properties are nullable.
+
+After a startup failure, correct the cause and call `InitializeAsync()` again. The service reuses loaded scenes and reruns the steps from the beginning. Keep each step safe to repeat. The game decides how to present the error and request a retry.
+
+Custom implementations of `ILoadingService` must provide the two activity properties and the named `AddStep` overload.
+
 ## Scene operations
 
 ```csharp
