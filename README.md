@@ -10,6 +10,8 @@ Configure the scene list, active scene and automatic start in the Inspector. To 
 
 Bootstrap can read Progress and LastError through ServiceLocator.Get<ILoadingService>(). Progress counts equally weighted scenes and steps. On successful startup IsReady becomes true, the service publishes a retained LoadingSignals.ScenesLoadedSignal, then Progress reaches one. Bootstrap owns splash timing, publishes LoadingSignals.SplashFadeStartedSignal as the fade begins and unloads InitialScene when the fade ends. IsReady describes successful initialization. Observe IsBusy and the returned task for subsequent transitions.
 
+A second automatically registering LoadingService disables itself and rejects scene operations. With Auto Register off, call Register yourself when the previous host deregisters. Destroying a host only clears the readiness signal it published.
+
 ## Scene operations
 
 ```csharp
@@ -21,6 +23,8 @@ await loading.UnloadAsync("LevelB");
 ```
 
 LoadAsync adds a scene without changing the active scene. ReplaceAsync loads and activates the destination before removing the source. ReloadAsync checks build availability before unloading, then restores active status. A loaded scene is reused and unloading an absent scene succeeds. The service refuses to unload its host or the final loaded scene.
+
+Use ReplaceAsync for content-only levels. Keep shared services on persistent hosts because both levels overlap and the first registration wins. When both levels own the same service type, await UnloadAsync on the old level first. Then set up a fresh WhenRegistered callback and await LoadAsync on the new level. Rebind consumers to the new instance and set the active scene if needed. The startup signal is published only on initialization.
 
 Identical in-flight requests share one task. A competing operation fails immediately. Observe exceptions on the returned task. LastDurationMs and LastError refer to the most recent accepted operation. A failed operation may leave some requested scenes loaded. Review the error and retry initialization once the cause is resolved. Destroying the service cancels its pending task. Native Unity scene operations already in flight can still complete.
 
