@@ -7,7 +7,7 @@ Add these entries to the dependencies in the project's package manifest.
 ```json
 "com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.1",
 "com.angrykoala.signals": "https://github.com/Falcotte/Signal-Bus.git?path=/Assets/Signals#v2.0.1",
-"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v1.0.1"
+"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v2.0.0"
 ```
 
 ## Startup
@@ -28,7 +28,7 @@ Read `CurrentActivity` during work. Its `Operation` is the requested method name
 
 After a startup failure, correct the cause and call `InitializeAsync()` again. The service reuses loaded scenes and reruns the steps from the beginning. Keep each step safe to repeat. The game decides how to present the error and request a retry.
 
-Custom implementations of `ILoadingService` must provide the two activity properties and the named `AddStep` overload.
+When upgrading to 2.0.0, update custom `ILoadingService` implementations with `LoadingActivity? CurrentActivity`, `LoadingActivity? LastFailedActivity` and `AddStep(string name, Func<CancellationToken, Task> step)`. Existing callers can still use the unnamed overload.
 
 ## Scene operations
 
