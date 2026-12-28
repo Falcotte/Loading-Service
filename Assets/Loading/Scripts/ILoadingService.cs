@@ -12,8 +12,11 @@ namespace AngryKoala.Loading
         float Progress { get; }
         string LastError { get; }
         double LastDurationMs { get; }
+        LoadingActivity? CurrentActivity { get; }
+        LoadingActivity? LastFailedActivity { get; }
 
         void AddStep(Func<CancellationToken, Task> step);
+        void AddStep(string name, Func<CancellationToken, Task> step);
         Task InitializeAsync();
         Task LoadAsync(string sceneName);
         Task UnloadAsync(string sceneName);

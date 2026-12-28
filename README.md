@@ -7,7 +7,7 @@ Add these entries to the dependencies in the project's package manifest.
 ```json
 "com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.1",
 "com.angrykoala.signals": "https://github.com/Falcotte/Signal-Bus.git?path=/Assets/Signals#v2.0.1",
-"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v1.0.1"
+"com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v2.0.0"
 ```
 
 ## Startup
@@ -19,6 +19,16 @@ Configure the scene list, active scene and automatic start in the Inspector. To 
 Bootstrap can read Progress and LastError through ServiceLocator.Get<ILoadingService>(). Progress counts equally weighted scenes and steps. On successful startup IsReady becomes true, the service publishes a retained LoadingSignals.ScenesLoadedSignal, then Progress reaches one. Bootstrap owns splash timing, publishes LoadingSignals.SplashFadeStartedSignal as the fade begins and unloads InitialScene when the fade ends. IsReady describes successful initialization. Observe IsBusy and the returned task for subsequent transitions.
 
 A second automatically registering LoadingService disables itself and rejects scene operations. With Auto Register off, call Register yourself when the previous host deregisters. Destroying a host only clears the readiness signal it published.
+
+## Progress and retry
+
+The active scene must be loaded already or included in the startup list. The service checks this before loading any scenes. Give a step a stable name with `loading.AddStep("Warm voices", WarmVoicesAsync)`. Unnamed steps use their position, such as `Step 1`.
+
+Read `CurrentActivity` during work. Its `Operation` is the requested method name, and `SceneName` or `StepName` identifies the part in progress. After a failure, read `LastFailedActivity` with `LastError`. A competing request leaves those details alone. The next accepted request clears them. Both activity properties are nullable.
+
+After a startup failure, correct the cause and call `InitializeAsync()` again. The service reuses loaded scenes and reruns the steps from the beginning. Keep each step safe to repeat. The game decides how to present the error and request a retry.
+
+When upgrading to 2.0.0, update custom `ILoadingService` implementations with `LoadingActivity? CurrentActivity`, `LoadingActivity? LastFailedActivity` and `AddStep(string name, Func<CancellationToken, Task> step)`. Existing callers can still use the unnamed overload.
 
 ## Scene operations
 

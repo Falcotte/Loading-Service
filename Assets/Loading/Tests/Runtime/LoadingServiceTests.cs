@@ -131,6 +131,7 @@ namespace AngryKoala.Loading.Tests
                 yield return null;
             }
             Assert.AreEqual(1, calls, _service.LastError);
+            Assert.AreEqual("Step 1", _service.CurrentActivity?.StepName);
             Assert.IsFalse(startup.IsCompleted);
             Assert.IsFalse(_service.IsReady);
             Assert.Less(_service.Progress, 1f);
@@ -148,6 +149,90 @@ namespace AngryKoala.Loading.Tests
         }
 
         [Test]
+        public void InvalidActiveSceneFailsBeforeCheckingOrLoadingStartupScenes()
+        {
+            const string missing = "UnlistedActiveScene";
+            _service.Configure(new[] { "AlsoMissing" }, missing, initializeOnStart: false);
+            Task startup = _service.InitializeAsync();
+            Assert.IsTrue(startup.IsFaulted);
+            StringAssert.Contains(missing, startup.Exception.InnerException.Message);
+            Assert.AreEqual(nameof(ILoadingService.InitializeAsync), _service.LastFailedActivity?.Operation);
+            Assert.AreEqual(missing, _service.LastFailedActivity?.SceneName);
+            Assert.IsNull(_service.CurrentActivity);
+            Assert.IsFalse(_service.IsReady);
+            Assert.AreEqual(0f, _service.Progress);
+        }
+
+        [UnityTest]
+        public IEnumerator NamedStepReportsFailureAndRetryPublishesReadinessOnce()
+        {
+            _service.Configure(System.Array.Empty<string>(), SceneManager.GetActiveScene().name, initializeOnStart: false);
+            int calls = 0;
+            int ready = 0;
+            System.Action<LoadingSignals.ScenesLoadedSignal> onReady = _ => ready++;
+            SignalBus.Subscribe(onReady);
+            try
+            {
+                var gate = new TaskCompletionSource<bool>();
+                _service.AddStep("Warm voices", token => ++calls == 1 ? gate.Task : Task.CompletedTask);
+                Task first = _service.InitializeAsync();
+                yield return new WaitUntil(() => calls > 0 || first.IsCompleted);
+                Task competing = _service.LoadAsync("Busy");
+                Assert.IsTrue(competing.IsFaulted);
+                StringAssert.Contains("running", competing.Exception.InnerException.Message);
+                Assert.AreEqual("Warm voices", _service.CurrentActivity?.StepName);
+                Assert.IsNull(_service.CurrentActivity?.SceneName);
+                gate.SetException(new System.InvalidOperationException("Warmup failed"));
+                yield return new WaitUntil(() => first.IsCompleted);
+                Assert.IsTrue(first.IsFaulted);
+                Assert.AreEqual("Warmup failed", first.Exception.InnerException.Message);
+                Assert.AreEqual("Warmup failed", _service.LastError);
+                Assert.IsNull(_service.CurrentActivity);
+                Assert.AreEqual(nameof(ILoadingService.InitializeAsync), _service.LastFailedActivity?.Operation);
+                Assert.AreEqual("Warm voices", _service.LastFailedActivity?.StepName);
+                Assert.AreEqual(0, ready);
+                Task retry = _service.InitializeAsync();
+                Assert.IsNull(_service.LastFailedActivity);
+                Assert.IsNull(_service.LastError);
+                yield return new WaitUntil(() => retry.IsCompleted);
+                retry.GetAwaiter().GetResult();
+                Assert.AreEqual(2, calls);
+                Assert.AreEqual(1, ready);
+                Assert.IsTrue(_service.IsReady);
+                Assert.IsNull(_service.CurrentActivity);
+            }
+            finally
+            {
+                SignalBus.Unsubscribe(onReady);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DestroyDuringStepCancelsWithoutPublishingReadiness()
+        {
+            var gate = new TaskCompletionSource<bool>();
+            _service.AddStep("Prepare level", token => gate.Task);
+            Task startup = _service.InitializeAsync();
+            yield return new WaitUntil(() => _service.CurrentActivity?.StepName != null || startup.IsCompleted);
+            Assert.AreEqual("Prepare level", _service.CurrentActivity?.StepName);
+            Object.DestroyImmediate(_service.gameObject);
+            Assert.IsTrue(startup.IsCanceled);
+            Assert.IsFalse(_service.IsBusy);
+            Assert.IsNull(_service.CurrentActivity);
+            gate.SetResult(true);
+            yield return null;
+            Assert.IsFalse(SignalBus.TryGetRetained<LoadingSignals.ScenesLoadedSignal>(out _));
+        }
+
+        [Test]
+        public void NamedStepRequiresANameAndCallback()
+        {
+            Assert.Throws<System.ArgumentNullException>(() => _service.AddStep(null, token => Task.CompletedTask));
+            Assert.Throws<System.ArgumentException>(() => _service.AddStep(" ", token => Task.CompletedTask));
+            Assert.Throws<System.ArgumentNullException>(() => _service.AddStep("Warmup", null));
+        }
+
+        [Test]
         public void MissingSceneFailsWithoutUnloading()
         {
             Scene current = SceneManager.GetActiveScene();
@@ -156,6 +241,8 @@ namespace AngryKoala.Loading.Tests
             Assert.IsTrue(task.IsFaulted);
             StringAssert.Contains(missing, task.Exception.InnerException.Message);
             StringAssert.Contains(missing, _service.LastError);
+            Assert.AreEqual(missing, _service.LastFailedActivity?.SceneName);
+            Assert.AreEqual(nameof(ILoadingService.LoadAsync), _service.LastFailedActivity?.Operation);
             Assert.IsFalse(_service.IsBusy);
             Assert.AreEqual(current, SceneManager.GetActiveScene());
         }
@@ -167,6 +254,10 @@ namespace AngryKoala.Loading.Tests
             Task task = _service.UnloadAsync(host);
             Assert.IsTrue(task.IsFaulted);
             StringAssert.Contains("host", task.Exception.InnerException.Message);
+            Task replace = _service.ReplaceAsync(host, "Destination");
+            Assert.IsTrue(replace.IsFaulted);
+            StringAssert.Contains("host", replace.Exception.InnerException.Message);
+            Assert.AreEqual(host, _service.LastFailedActivity?.SceneName);
             Assert.IsTrue(_service.gameObject.scene.isLoaded);
         }
 
