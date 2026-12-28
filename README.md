@@ -1,6 +1,16 @@
 # Loading Service
 
-Unity 6000.3 or later. Install the package at `Assets/Loading` with `com.angrykoala.services` and `com.angrykoala.signals` 2.0.0 or later. Reference the `AngryKoala.Loading` assembly.
+`LoadingService` coordinates additive scene startup, prewarm steps and later scene changes.
+
+## Requirements
+
+- Unity 6000.3 or later, as declared in `package.json`.
+- Services and Signals 2.0.0 or later.
+- Tests need `com.unity.test-framework`.
+
+## Install
+
+Install `Assets/Loading` from this repository. Reference `AngryKoala.Loading` in your assembly.
 
 Add these entries to the dependencies in the project's package manifest.
 
@@ -10,11 +20,15 @@ Add these entries to the dependencies in the project's package manifest.
 "com.angrykoala.loading": "https://github.com/Falcotte/Loading-Service.git?path=/Assets/Loading#v2.0.0"
 ```
 
-## Startup
+<a id="startup"></a>
+
+## Scene setup
 
 Place one LoadingService on a GameObject in the persistent MainScene. Include InitialScene, MainScene, UIScene and GameScene in the build. Use unique scene names without paths or extensions. The game Bootstrap loads MainScene additively. By default LoadingService loads UIScene and GameScene in order, activates GameScene, waits a frame, then awaits any registered initialization steps.
 
 Configure the scene list, active scene and automatic start in the Inspector. To control startup from code, disable automatic start, call Configure on the component if needed, register prewarm steps with AddStep and await InitializeAsync on the Unity main thread. Each step receives the service lifetime cancellation token. Steps should support retries, honor cancellation and avoid calling back into the service while it is busy.
+
+## Lifecycle
 
 Bootstrap can read Progress and LastError through ServiceLocator.Get<ILoadingService>(). Progress counts equally weighted scenes and steps. On successful startup IsReady becomes true, the service publishes a retained LoadingSignals.ScenesLoadedSignal, then Progress reaches one. Bootstrap owns splash timing, publishes LoadingSignals.SplashFadeStartedSignal as the fade begins and unloads InitialScene when the fade ends. IsReady describes successful initialization. Observe IsBusy and the returned task for subsequent transitions.
 
@@ -44,8 +58,18 @@ LoadAsync adds a scene without changing the active scene. ReplaceAsync loads and
 
 Use ReplaceAsync for content-only levels. Keep shared services on persistent hosts because both levels overlap and the first registration wins. When both levels own the same service type, await UnloadAsync on the old level first. Then set up a fresh WhenRegistered callback and await LoadAsync on the new level. Rebind consumers to the new instance and set the active scene if needed. The startup signal is published only on initialization.
 
+## Errors
+
 Identical in-flight requests share one task. A competing operation fails immediately. Observe exceptions on the returned task. LastDurationMs and LastError refer to the most recent accepted operation. A failed operation may leave some requested scenes loaded. Review the error and retry initialization once the cause is resolved. Destroying the service cancels its pending task. Native Unity scene operations already in flight can still complete.
+
+**Development branch only.** Open **Angry Koala > Loading > Loading Inspector** to check automatic startup in open scenes. During play it also shows progress, duration, current work and the last failure. Editor tools can call `AngryKoala.Loading.LoadingSetupValidator.Validate(component)` from `AngryKoala.Loading.Editor`. These tools are absent from `v2.0.0`.
 
 ## Tests
 
 Include `com.angrykoala.loading` in the project manifest's testables list. Run the Play Mode fixture `AngryKoala.Loading.Tests.LoadingServiceTests` in a clean test project without another registered loading service.
+
+On `development`, also run the Edit Mode tests for automatic startup validation.
+
+## Verified platforms
+
+The Game Development Template uses this package in the Unity 6000.6.4f1 Editor. Device behavior is unverified.
